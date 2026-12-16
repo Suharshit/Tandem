@@ -7,14 +7,14 @@ name = "freefall"
 version = "0.2.0"
 description = "Open-source, model-agnostic voice-and-screen computer-use agent for macOS, with an experimental Windows CLI"
 readme = "README.md"
-license = { text = "MIT" }
+license = { text = "LicenseRef-Tandem-Proprietary AND MIT" }
 requires-python = ">=3.11"
 authors = [{ name = "Freefall contributors" }]
 classifiers = [
   "Operating System :: MacOS :: MacOS X",
   "Operating System :: Microsoft :: Windows",
   "Programming Language :: Python :: 3",
-  "License :: OSI Approved :: MIT License",
+  "License :: Other/Proprietary License",
 ]
 # Exact pins on purpose: this tool injects input into your computer, so the
 # dependency set is fixed and reviewed. Bump deliberately.

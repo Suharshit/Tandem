@@ -1,21 +1,41 @@
-MIT License
+Tandem - Proprietary License
 
-Copyright (c) 2026 Freefall contributors
+Copyright (c) 2026 Suharshit. All rights reserved.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+This repository contains two kinds of code:
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+1. Freefall code. Portions of this software come from Freefall
+   (https://github.com/walidboulanouar/freefall), Copyright (c) 2026 Freefall
+   contributors, and are used under the MIT License. Those portions remain
+   under the MIT License; its full text is in LICENSES/Freefall-MIT.txt and
+   must be kept with every copy of this software.
+
+2. Tandem code. Everything else, including all modifications and additions
+   made by Suharshit (for example src/freefall/providers/claude_code.py,
+   scripts/windows/, docs/tandem/ and the Tandem name and branding), is the
+   exclusive property of Suharshit.
+
+For the Tandem code, no permission is granted to copy, modify, merge,
+publish, distribute, sublicense, sell, or create derivative works, in whole
+or in part, except:
+
+  (a) by Suharshit; or
+  (b) by a person who received a build of Tandem directly from Suharshit for
+      testing, who may install and run that build on their own computers for
+      personal evaluation only, and may not share, resell, decompile, or
+      redistribute it. This testing permission ends when Suharshit says so or
+      when a paid version is released, whichever comes first.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
 FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
 AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+LIABILITY ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR ITS USE.
+
+Tandem controls your mouse and keyboard and sends your screen to the AI model
+you choose. You use it at your own risk.
+
+Claude and Claude Code are products and trademarks of Anthropic. Tandem is
+not made, endorsed or supported by Anthropic or by the Freefall contributors.
+Each user signs in to Claude Code with their own account and is bound by
+Anthropic's terms.

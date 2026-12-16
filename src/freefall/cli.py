@@ -75,6 +75,9 @@ def _key_vendor(spec: str) -> str | None:
         "whisper-local",
         "chatgpt",
         "codex",
+        "claude-code",
+        "claudecode",
+        "claude-plan",
         "parakeet",
         "canary",
         "whisper",
@@ -423,7 +426,8 @@ def doctor_fixes(
     usable = bool(key_vendors) or bool(local_up)
     if not usable and sys.platform == "win32":
         fixes.append(
-            "No model is reachable. Set $env:OPENROUTER_API_KEY in PowerShell or start Ollama. "
+            "No model is reachable. Use your Claude plan: install Claude Code (irm https://claude.ai/install.ps1 | iex), "
+            "run claude once to sign in, then --provider claude-code:. Or set $env:OPENROUTER_API_KEY or start Ollama. "
             "For an offline demo run freefall run --provider fake:demo --text hi"
         )
     elif not usable:
@@ -588,6 +592,33 @@ def chatgpt_plan_check(cfg: Config, find=None, status=None) -> tuple[str, str | 
     return line, fix
 
 
+def claude_plan_check(cfg: Config, find=None, status=None) -> tuple[str, str | None]:
+    """(status line, fix or None) for "Use my Claude plan" (Tandem). Runs only
+    `claude auth status --json` and reports whether it is signed in; never a
+    token, and Claude Code's credential files are never opened."""
+    from .providers import claude_code
+
+    claude = (find or claude_code.find_claude)(cfg)
+    selected = split_spec(cfg.provider)[0] in ("claude-code", "claudecode", "claude-plan")
+    if not claude:
+        return (
+            "Claude Code not found (optional: lets Tandem use your Claude plan, provider claude-code:)",
+            claude_code.INSTALL_HINT if selected else None,
+        )
+    state = (status or claude_code.login_status)(claude)
+    words = {
+        "plan": "signed in with a Claude account",
+        "api-key": "signed in with an API key (not a Claude plan)",
+        "signed-out": "not signed in",
+        "unknown": "sign-in state unknown",
+    }[state]
+    line = f"Claude Code at {claude}, {words}" + ("; selected" if selected else "; use it with --provider claude-code:")
+    fix = None
+    if selected and state in ("signed-out", "unknown"):
+        fix = f"The Claude plan is selected but Claude Code is {words}. {claude_code.SIGN_IN_HINT}"
+    return line, fix
+
+
 def agent_accounts_check(detect=None) -> list[str]:
     """`codex login status`, `claude auth status` and `agy login --status`, at
     once, each with a deadline; categories only, no credential file opened."""
@@ -669,6 +700,8 @@ def cmd_doctor(args) -> int:
     print(f"Voice (speech-to-text): {voice_line}")
     plan_line, plan_fix = chatgpt_plan_check(cfg)
     print(f"ChatGPT plan: {plan_line}")
+    claude_line, claude_fix = claude_plan_check(cfg)
+    print(f"Claude plan: {claude_line}")
     print("Agent CLIs signed in on this Mac (their own status command only):")
     for line in agent_accounts_check():
         print(f"  {line}")
@@ -676,11 +709,15 @@ def cmd_doctor(args) -> int:
     up = _local_up(local)
     if "signed in with ChatGPT" in plan_line:
         up.add("chatgpt")  # the user's ChatGPT plan is a usable model with no key
+    if "signed in with a Claude account" in claude_line:
+        up.add("claude-code")
     fixes = doctor_fixes(perms, keys, up, cfg, _host_app(), selection)
     if failed_pings:
         fixes.append(f"Check the ping results above for {', '.join(failed_pings)}. Verify the model name and access.")
     if point_fix:
         fixes.append(point_fix)
+    if claude_fix:
+        fixes.append(claude_fix)
     if voice_fix:
         fixes.append(voice_fix)
     if plan_fix:
