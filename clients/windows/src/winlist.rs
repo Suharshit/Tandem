@@ -188,6 +188,16 @@ pub fn find_target(
         .ok_or_else(|| format!("no visible window of an app named {name:?}; start it first"))
 }
 
+/// `--private NAME` when every window of the app is minimized: the topmost
+/// minimized (iconic, not cloaked) window whose executable matches, so the
+/// caller can restore it without activating it. None when there is none.
+pub fn minimized_window(raws: &[RawWindow], name: &str, image: &dyn Fn(u32) -> Option<String>) -> Option<isize> {
+    raws.iter()
+        .filter(|w| w.visible && w.iconic && !w.cloaked)
+        .find(|w| image(owner(w).0).is_some_and(|p| exe_matches(&p, name)))
+        .map(|w| w.hwnd)
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -380,6 +390,32 @@ mod tests {
         };
         assert_eq!(find_target(&list, "notepad", &image).unwrap(), a);
         assert!(find_target(&list, "word", &image).is_err());
+    }
+
+    #[test]
+    fn minimized_window_finds_only_a_minimized_window_of_that_app() {
+        let image = |pid: u32| {
+            Some(if pid == 1 {
+                r"C:\a\notepad.exe".to_string()
+            } else {
+                r"C:\b\calc.exe".to_string()
+            })
+        };
+        let win = |hwnd, pid, iconic, cloaked| RawWindow {
+            hwnd,
+            pid,
+            visible: true,
+            iconic,
+            cloaked,
+            bounds: [0, 0, 100, 100],
+            ..Default::default()
+        };
+        // A cloaked one (another virtual desktop) is skipped; calc does not match.
+        let raws = vec![win(7, 1, true, true), win(8, 2, true, false), win(9, 1, true, false)];
+        assert_eq!(minimized_window(&raws, "notepad", &image), Some(9));
+        assert_eq!(minimized_window(&raws, "word", &image), None);
+        // Not minimized: nothing to restore.
+        assert_eq!(minimized_window(&[win(9, 1, false, false)], "notepad", &image), None);
     }
 }
 

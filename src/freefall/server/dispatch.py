@@ -356,6 +356,26 @@ def recoverable(error, mode):
     return RECOVERY_HINTS.get(error.split(":")[0].strip())
 
 
+def stop_reason(verb, error, deny_reason=None):
+    """Why a refused line stopped the task, for the user: the verb and the
+    client's error code or the gate's reason, never the line's text (a
+    `type` line holds what was typed). Kept short for one terminal line."""
+    if isinstance(error, str) and error:
+        why = f"{verb} failed: {error.split(':')[0].strip()[:80]}"
+    elif isinstance(deny_reason, str) and deny_reason:
+        why = f"{verb} denied: {deny_reason.strip()[:120]}"
+    else:
+        why = f"{verb} failed or denied"
+    hint = STOP_HINTS.get(error.split(":")[0].strip()) if isinstance(error, str) else None
+    return f"{why} ({hint})" if hint else why
+
+
+# Shown to the user (not the planner) when a client refusal stops the task.
+STOP_HINTS = {
+    "off_target_window": "the shared app's window was not where Tandem expected; keep it open and not minimized",
+}
+
+
 def client_to_session(at, frame):
     """A client-clock time on the session clock, offset by the newest frame
     (its client timestamp vs when it reached the brain; on loopback the
@@ -495,7 +515,7 @@ class SessionBrain(Brain):
                 self._recoveries += 1
                 self.feedback.append(f"{cmd.raw} did not run ({error.split(':')[0]}): {hint}")
             else:
-                self.killswitch.trigger("command failed or denied")
+                self.killswitch.trigger(stop_reason(cmd.verb, error, timing.extra.get("deny_reason")))
         elif cmd.verb == "note":
             await s.publish_tasks()
         elif cmd.verb in MUTATING:
