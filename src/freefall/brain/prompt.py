@@ -144,6 +144,20 @@ BACKGROUND_HINT = (
     "typing or pressing keys there."
 )
 
+# The Windows client's Background mode posts window messages to the shared
+# app: plain keys reach it, the keyboard state does not, and nothing may take
+# the foreground. Said every turn, because the Windows prompt teaches ctrl
+# shortcuts and focus lines.
+WINDOWS_BACKGROUND_HINT = (
+    "Mode: background on Windows. You act inside the shared app while the user keeps their own pointer and "
+    "keyboard focus. Keys reach the app as plain keys only: shortcuts with ctrl, alt, shift or win are refused, "
+    "except ctrl+a (select all), ctrl+home and ctrl+end (start and end of the text) in a text box. "
+    "focus #N and press #N on a text field are refused too, since they would bring the app to the front. "
+    'To write in a text area: click inside it, then type "text"; or type #N "text". '
+    "To add after existing text: click in the text, press ctrl+end, then type. "
+    "To delete: press ctrl+a then press backspace for everything, or click and press backspace or del."
+)
+
 GRID_NOTE = "coordinates are on a 0-1000 grid over the attached screenshot: 0 0 is top-left, 1000 1000 bottom-right"
 
 POINT_PROMPT = """

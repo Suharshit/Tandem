@@ -7,7 +7,9 @@
 //! Element lines (press #N, type #N, focus #N) do not come here: they go
 //! through UI Automation patterns ([`crate::uia`]), which is the preferred
 //! path. Posted messages do not change the keyboard state, so shortcuts with
-//! modifiers (ctrl+s) are refused here: they need drive mode.
+//! modifiers (ctrl+s) are refused here: they need drive mode. The three a
+//! text box needs to edit what is already there (ctrl+a, ctrl+home,
+//! ctrl+end) become a selection message to the focused text box instead.
 
 use freefall_client_core::lines::Button;
 use freefall_client_core::plan::PlannedEvent;
@@ -34,11 +36,72 @@ pub const MK_MBUTTON: usize = 0x0010;
 /// coordinates (wheel messages keep screen coordinates, as Windows does).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Msg {
-    Mouse { msg: u32, x: f64, y: f64, wparam: usize },
-    Wheel { msg: u32, x: f64, y: f64, delta: i16 },
-    Key { msg: u32, vk: u16 },
-    Char { unit: u16 },
-    Sleep { ms: u64 },
+    Mouse {
+        msg: u32,
+        x: f64,
+        y: f64,
+        wparam: usize,
+    },
+    Wheel {
+        msg: u32,
+        x: f64,
+        y: f64,
+        delta: i16,
+    },
+    Key {
+        msg: u32,
+        vk: u16,
+    },
+    Char {
+        unit: u16,
+    },
+    Sleep {
+        ms: u64,
+    },
+    /// ctrl+a, ctrl+home or ctrl+end: EM_SETSEL on the focused text box.
+    Select(Selection),
+}
+
+/// Where a background ctrl+a, ctrl+home or ctrl+end puts the selection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Selection {
+    All,
+    Start,
+    End,
+}
+
+/// `press ctrl+a`, `ctrl+home` or `ctrl+end` as planned (ctrl down, key down,
+/// key up, ctrl up): the selection it makes. Anything else: None.
+fn selection_chord(events: &[PlannedEvent]) -> Option<Selection> {
+    let [
+        PlannedEvent::KeyDown { key: m },
+        PlannedEvent::KeyDown { key: k },
+        PlannedEvent::KeyUp { key: k2 },
+        PlannedEvent::KeyUp { key: m2 },
+    ] = events
+    else {
+        return None;
+    };
+    let ctrl = |x: &str| matches!(x.to_ascii_lowercase().as_str(), "ctrl" | "control");
+    if !(ctrl(m) && ctrl(m2) && k.eq_ignore_ascii_case(k2)) {
+        return None;
+    }
+    match k.to_ascii_lowercase().as_str() {
+        "a" => Some(Selection::All),
+        "home" => Some(Selection::Start),
+        "end" => Some(Selection::End),
+        _ => None,
+    }
+}
+
+/// The refusal for any other shortcut with a modifier.
+pub const MODIFIER_REFUSED: &str = "bad_command: shortcuts with modifiers need drive mode on Windows \
+(in Background mode only ctrl+a, ctrl+home and ctrl+end work, in a text box)";
+
+/// Window classes of the text boxes EM_SETSEL works on: the classic edit
+/// control and the rich edit controls (Windows 11 Notepad uses RichEditD2DPT).
+pub fn is_text_box_class(class: &str) -> bool {
+    class.eq_ignore_ascii_case("Edit") || class.to_ascii_lowercase().starts_with("richedit")
 }
 
 fn button_msgs(b: Button) -> (u32, u32, usize) {
@@ -70,7 +133,14 @@ pub fn messages(events: &[PlannedEvent]) -> Result<Vec<Msg>, String> {
     let mut out = Vec::new();
     let mut at: Option<(f64, f64)> = None;
     let mut buttons = 0usize;
-    for e in events {
+    let mut rest = events;
+    while let Some((e, tail)) = rest.split_first() {
+        if let Some(sel) = rest.get(..4).and_then(selection_chord) {
+            out.push(Msg::Select(sel));
+            rest = &rest[4..];
+            continue;
+        }
+        rest = tail;
         match e {
             PlannedEvent::MouseMove { x, y } => at = Some((*x, *y)),
             PlannedEvent::MouseDown { button } | PlannedEvent::MouseUp { button } => {
@@ -104,7 +174,7 @@ pub fn messages(events: &[PlannedEvent]) -> Result<Vec<Msg>, String> {
             }
             PlannedEvent::KeyDown { key } | PlannedEvent::KeyUp { key } => {
                 if MODIFIER_NAMES.contains(&key.to_ascii_lowercase().as_str()) {
-                    return Err("bad_command: shortcuts with modifiers need drive mode on Windows".into());
+                    return Err(MODIFIER_REFUSED.into());
                 }
                 let vk = match keys::virtual_key(key)? {
                     Vk::Code(vk) => vk,
@@ -224,6 +294,40 @@ mod tests {
             PlannedEvent::KeyDown { key: "s".into() },
         ];
         assert!(messages(&ev).unwrap_err().contains("drive mode"));
+    }
+
+    #[test]
+    fn ctrl_a_home_and_end_become_selections() {
+        let chord = |k: &str| {
+            [
+                PlannedEvent::KeyDown { key: "ctrl".into() },
+                PlannedEvent::KeyDown { key: k.into() },
+                PlannedEvent::KeyUp { key: k.into() },
+                PlannedEvent::KeyUp { key: "ctrl".into() },
+            ]
+        };
+        assert_eq!(messages(&chord("end")).unwrap(), [Msg::Select(Selection::End)]);
+        assert_eq!(messages(&chord("Home")).unwrap(), [Msg::Select(Selection::Start)]);
+        assert_eq!(messages(&chord("a")).unwrap(), [Msg::Select(Selection::All)]);
+        // Any other shortcut still needs drive mode.
+        assert!(messages(&chord("s")).unwrap_err().contains("drive mode"));
+        let shifted = [
+            PlannedEvent::KeyDown { key: "shift".into() },
+            PlannedEvent::KeyDown { key: "end".into() },
+            PlannedEvent::KeyUp { key: "end".into() },
+            PlannedEvent::KeyUp { key: "shift".into() },
+        ];
+        assert!(messages(&shifted).unwrap_err().contains("drive mode"));
+    }
+
+    #[test]
+    fn text_box_classes() {
+        for c in ["Edit", "RichEditD2DPT", "RICHEDIT50W", "RichEdit20W"] {
+            assert!(is_text_box_class(c), "{c}");
+        }
+        for c in ["Button", "Chrome_RenderWidgetHostHWND", "Editor"] {
+            assert!(!is_text_box_class(c), "{c}");
+        }
     }
 
     #[test]

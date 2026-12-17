@@ -338,6 +338,12 @@ RECOVERY_HINTS = {
     "does. Click it by its position, or type into it with type #N; if it really needs focus, say so with say "
     "and ask the user to switch to Drive mode.",
 }
+# The Windows client's Background mode refuses chords it cannot post.
+MODIFIER_REFUSED = "bad_command: shortcuts with modifiers"
+MODIFIER_HINT = (
+    "Background mode on Windows posts plain keys only. Use ctrl+a, ctrl+home or ctrl+end in a text box, "
+    "plain keys (arrows, home, end, backspace, del, return), clicks, or type; another shortcut needs Drive mode."
+)
 MAX_RECOVERIES = 2  # refusals in a row before the task stops
 FOCUS_REPORT_LAG_S = 1.2  # a client.state this long after a focus move reflects it
 
@@ -353,6 +359,8 @@ def recoverable(error, mode):
     """The planner hint for a client refusal it may recover from, else None."""
     if not isinstance(error, str) or mode not in ("background", "dry-run"):
         return None
+    if error.startswith(MODIFIER_REFUSED):
+        return MODIFIER_HINT
     return RECOVERY_HINTS.get(error.split(":")[0].strip())
 
 
