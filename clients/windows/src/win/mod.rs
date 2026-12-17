@@ -12,6 +12,7 @@ use freefall_client_core::backend::Backends;
 use freefall_client_core::privacy::TargetBinding;
 use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 use windows::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext};
+use windows::Win32::UI::WindowsAndMessaging::{SW_SHOWNOACTIVATE, ShowWindow};
 
 use crate::winlist;
 
@@ -31,9 +32,31 @@ pub fn init() -> Result<(), String> {
 }
 
 /// The app instance for `--private NAME`: the process of the topmost visible
-/// window whose executable is NAME.exe.
+/// window whose executable is NAME.exe. When the app is open but minimized,
+/// its window is restored without activating it (the app the user is in
+/// stays in front), since a minimized window cannot be captured or clicked.
 pub fn find_target(name: &str) -> Result<TargetBinding, String> {
-    winlist::find_target(&probe::windows(), name, &probe::image_path)
+    let error = match winlist::find_target(&probe::windows(), name, &probe::image_path) {
+        Ok(target) => return Ok(target),
+        Err(e) => e,
+    };
+    let Some(h) = winlist::minimized_window(&probe::raw_windows(), name, &probe::image_path) else {
+        return Err(error);
+    };
+    // SAFETY: plain call on a window handle just listed; a stale one fails harmlessly.
+    unsafe {
+        let _ = ShowWindow(probe::hwnd(h), SW_SHOWNOACTIVATE);
+    }
+    for _ in 0..40 {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        if let Ok(target) = winlist::find_target(&probe::windows(), name, &probe::image_path) {
+            eprintln!("{name} was minimized: restored it behind your current window");
+            return Ok(target);
+        }
+    }
+    Err(format!(
+        "{name:?} is minimized and could not be restored; click it on the taskbar, then run again"
+    ))
 }
 
 /// Capture, UI Automation, input and the process probe. `target` is the

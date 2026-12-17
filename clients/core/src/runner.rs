@@ -10,6 +10,7 @@
 //! captured or touched. Without `--fake` the OS backends are used once they
 //! exist. A headless client denies every confirmation.
 
+use std::io::{BufRead, IsTerminal, Write};
 use std::time::{Duration, Instant};
 
 use crate::backend::Backends;
@@ -188,6 +189,11 @@ pub fn run_with_output(
     let t = WsTransport::connect(&a.brain, Duration::from_secs(5))?;
     let mut c = Client::new(cfg, t, backends);
     c.set_user_monitor(hooks.user_events);
+    if !a.fake && std::io::stdin().is_terminal() {
+        // A person is at this terminal: ask them, instead of denying every
+        // line the safety gate wants confirmed.
+        c.set_confirm_asker(Box::new(ask_at_terminal));
+    }
     let created = c.start(Duration::from_secs(5))?;
     output(format!("session {} with {}", created.session, created.brain));
     c.capture_once()?;
@@ -222,8 +228,12 @@ pub fn run_with_output(
     }
     // Why the brain refused or stopped a task (for example a scripted model
     // outside dry-run, or an instant command that could not run).
-    for l in c.log.iter().filter(|l| l.starts_with("brain error")) {
-        output(l.clone());
+    for l in &c.log {
+        if l.starts_with("brain error") {
+            output(l.clone());
+        } else if let Some(what) = l.strip_prefix("confirm false: ") {
+            output(format!("not confirmed: {what}"));
+        }
     }
     for s in &c.said {
         output(format!("say: {s}"));
@@ -280,9 +290,36 @@ fn wait_for_task<T: Transport>(
     Err(TASK_TIMEOUT.into())
 }
 
+/// One confirmation at the terminal the client runs in. Anything but y or
+/// yes, or no terminal input, declines.
+fn ask_at_terminal(summary: &str) -> bool {
+    let mut err = std::io::stderr();
+    let _ = write!(err, "\n[confirm] {summary}. Run it? [y/N] ");
+    let _ = err.flush();
+    let mut answer = String::new();
+    if std::io::stdin().lock().read_line(&mut answer).is_err() {
+        return false;
+    }
+    is_yes(&answer)
+}
+
+fn is_yes(answer: &str) -> bool {
+    matches!(answer.trim().to_ascii_lowercase().as_str(), "y" | "yes")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_y_or_yes_confirms() {
+        for yes in ["y", "Y\r\n", " yes\n", "YES"] {
+            assert!(is_yes(yes), "{yes:?}");
+        }
+        for no in ["", "\n", "n", "no", "yep", "y es"] {
+            assert!(!is_yes(no), "{no:?}");
+        }
+    }
 
     fn s(v: &[&str]) -> Vec<String> {
         v.iter().map(|x| x.to_string()).collect()

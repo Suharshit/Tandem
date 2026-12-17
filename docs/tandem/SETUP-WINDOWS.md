@@ -60,12 +60,20 @@ A task that starts with a bare command word, like `type hello` or `scroll down`,
 the document`) to have Claude plan it.
 
 Each run prints the commands it ran (`c_000000000001 ok=true  [click 412 230]`) and, when the
-brain refused or stopped a task, a `brain error ...` line that says why.
+brain refused or stopped a task, a `brain error ...` line that names the line and why, for
+example `type denied: sends: return (not confirmed)`.
+
+Some lines (pressing Return, deleting, closing a window) need your OK. The client asks in the
+PowerShell window: `[confirm] ... Run it? [y/N]`. Type `y` and Enter to let it run; anything else
+declines and the task stops. A declined one shows as `not confirmed: ...`.
+
+With `-Private notepad`, a minimized Notepad is restored behind your current window (it is not
+brought to the front), since a minimized window can't be seen or clicked.
 
 Press **Esc twice** at any time to stop a task. Use `-Model sonnet` or `-Model haiku` to pick a
 Claude model (haiku is faster and uses less of your plan; default is Claude Code's default).
 
-Run logs (timing, commands) are saved in `C:\tandem\runs\`.
+Run logs (timing, commands) are saved in the `runs` folder inside your Tandem folder (for example `D:\tandem\runs\`).
 
 ## 4. Things that are known not to work yet on Windows
 

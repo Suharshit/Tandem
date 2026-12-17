@@ -208,6 +208,29 @@ fn confirmations_are_denied_and_queries_never_read_other_apps() {
 }
 
 #[test]
+fn a_confirm_asker_answers_confirmations() {
+    let (mut c, mut brain, _h) = session(Mode::DryRun, false);
+    let asked = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let seen = asked.clone();
+    c.set_confirm_asker(Box::new(move |summary| {
+        seen.borrow_mut().push(summary.to_string());
+        summary.starts_with("press return")
+    }));
+    for (id, summary, approved) in [("k1", "press return (send)", true), ("k2", "press delete", false)] {
+        brain.say(
+            "confirm.request",
+            json!({"confirm_id": id, "cmd_id": "c1", "summary": summary, "countdown_s": 60}),
+        );
+        c.pump(T).unwrap();
+        assert_eq!(
+            brain.expect("confirm.reply"),
+            json!({"confirm_id": id, "approved": approved})
+        );
+    }
+    assert_eq!(*asked.borrow(), ["press return (send)", "press delete"]);
+}
+
+#[test]
 fn private_background_session_acts_on_the_target_without_the_pointer() {
     let (mut c, mut brain, h) = session(Mode::Background, true);
     h.tree.borrow_mut().extend([
