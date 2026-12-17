@@ -22,7 +22,8 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 use windows::Win32::UI::WindowsAndMessaging::{
     CWP_SKIPDISABLED, CWP_SKIPINVISIBLE, CWP_SKIPTRANSPARENT, ChildWindowFromPointEx, GUITHREADINFO, GetCursorPos,
     GetForegroundWindow, GetGUIThreadInfo, GetSystemMetrics, GetWindowThreadProcessId, PostMessageW,
-    SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, WindowFromPoint,
+    SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SMTO_ABORTIFHUNG, SMTO_BLOCK,
+    SendMessageTimeoutW, WindowFromPoint,
 };
 
 use super::{monitor, probe};
@@ -117,6 +118,46 @@ fn post(h: HWND, msg: u32, wparam: usize, lparam: isize) -> Result<(), String> {
     unsafe { PostMessageW(Some(h), msg, WPARAM(wparam), LPARAM(lparam)) }.map_err(err("post"))
 }
 
+const EM_SETSEL: u32 = 0x00B1;
+const EM_SCROLLCARET: u32 = 0x00B7;
+const WM_GETTEXTLENGTH: u32 = 0x000E;
+
+/// A background ctrl+a, ctrl+home or ctrl+end on the target's focused text
+/// box: EM_SETSEL, then EM_SCROLLCARET. Refused on any other window, since
+/// its shortcut would need the real keyboard state (drive mode).
+fn select(h: HWND, sel: background::Selection) -> Result<(), String> {
+    if !background::is_text_box_class(&probe::class_name(h)) {
+        return Err(background::MODIFIER_REFUSED.into());
+    }
+    let (start, end) = match sel {
+        background::Selection::All => (0usize, usize::MAX), // -1: to the end
+        background::Selection::Start => (0, 0),
+        background::Selection::End => {
+            let mut len = 0usize;
+            // SAFETY: a plain query with a timeout, so a hung target cannot block the client.
+            let answered = unsafe {
+                SendMessageTimeoutW(
+                    h,
+                    WM_GETTEXTLENGTH,
+                    WPARAM(0),
+                    LPARAM(0),
+                    SMTO_ABORTIFHUNG | SMTO_BLOCK,
+                    500,
+                    Some(&mut len),
+                )
+            };
+            if answered.0 == 0 {
+                return Err("input: the text box did not answer".into());
+            }
+            // A rich edit counts a line break as 2 here and 1 itself: a
+            // position past the end is clamped to the end.
+            (len, len)
+        }
+    };
+    post(h, EM_SETSEL, start, end as isize)?;
+    post(h, EM_SCROLLCARET, 0, 0)
+}
+
 fn background(events: &[PlannedEvent], target: TargetBinding) -> Result<&'static str, String> {
     let msgs = background::messages(events)?;
     let mut focus: Option<HWND> = None;
@@ -166,6 +207,13 @@ fn background(events: &[PlannedEvent], target: TargetBinding) -> Result<&'static
                 post(h, background::WM_CHAR, unit as usize, 1)?;
             }
             Msg::Sleep { ms } => std::thread::sleep(Duration::from_millis(ms)),
+            Msg::Select(sel) => {
+                let h = match focus {
+                    Some(h) => h,
+                    None => *focus.insert(focus_window(target)?),
+                };
+                select(h, sel)?;
+            }
         }
     }
     Ok("pid-events")

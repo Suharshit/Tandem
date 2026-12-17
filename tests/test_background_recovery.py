@@ -17,10 +17,10 @@ import asyncio
 
 import pytest
 
-from freefall.brain.prompt import BACKGROUND_HINT, system_prompt
+from freefall.brain.prompt import BACKGROUND_HINT, WINDOWS_BACKGROUND_HINT, system_prompt
 from freefall.decide.fake import FakeDecider
 from freefall.providers.fake import FakeProvider
-from freefall.server.dispatch import CLIPBOARD_NOTICE, MAX_RECOVERIES, RECOVERY_HINTS, recoverable
+from freefall.server.dispatch import CLIPBOARD_NOTICE, MAX_RECOVERIES, MODIFIER_HINT, RECOVERY_HINTS, recoverable
 from freefall.server.session import HISTORY_END, HISTORY_START, HISTORY_TTL_S, history_hint
 from brain_host import as_brain_host
 from test_server import ack, client, send, until
@@ -111,6 +111,38 @@ def test_background_focus_refusal_reaches_the_planner_with_its_reason(monkeypatc
     feedback = seen[1][1]
     assert "click 10 10 did not run (background_focus)" in feedback
     assert RECOVERY_HINTS["background_focus"] in feedback and "Drive mode" in feedback
+
+
+def test_windows_background_is_told_its_key_rules_and_recovers_from_a_refused_shortcut(monkeypatch):
+    # The Windows client refuses chords it cannot post in Background mode
+    # (clients/windows/src/background.rs). The planner hears the rules every
+    # turn, and a refused shortcut is feedback, not a stop.
+    as_brain_host(monkeypatch, "windows")
+    seen = []
+    planner(monkeypatch, [["press ctrl+s"], ['done "saved"']], seen)
+    refusal = (
+        "bad_command: shortcuts with modifiers need drive mode on Windows "
+        "(in Background mode only ctrl+a, ctrl+home and ctrl+end work, in a text box)"
+    )
+
+    async def run():
+        async with client("background", platform="windows") as (ws, s):
+            s.cfg.provider = "openrouter:test/planner"
+            await send(ws, "input.text.append", text="save the document")
+            first = (await until(ws, "computer.commands"))["cmds"][0]
+            assert first["line"] == "press ctrl+s"
+            await refuse(ws, first, refusal)
+            last = (await until(ws, "computer.commands"))["cmds"][0]
+            assert last["line"] == 'done "saved"'
+            await ack(ws, last)
+            await until(ws, "task.updated", state="done")
+            assert not s.stopped
+
+    asyncio.run(run())
+    assert WINDOWS_BACKGROUND_HINT in seen[0][1] and BACKGROUND_HINT not in seen[0][1]
+    feedback = seen[1][1]
+    assert "press ctrl+s did not run (bad_command)" in feedback and MODIFIER_HINT in feedback
+    assert recoverable("bad_command: mode drive in a background session", "background") is None
 
 
 @pytest.mark.parametrize(

@@ -67,6 +67,15 @@ Some lines (pressing Return, deleting, closing a window) need your OK. The clien
 PowerShell window: `[confirm] ... Run it? [y/N]`. Type `y` and Enter to let it run; anything else
 declines and the task stops. A declined one shows as `not confirmed: ...`.
 
+In Background mode the app gets plain keys only, so your keyboard and window stay yours. Shortcuts
+with ctrl, alt, shift or win need Drive mode, except ctrl+a, ctrl+home and ctrl+end in a text box,
+which Tandem turns into "select all", "go to the start" and "go to the end". That is enough to add
+after existing text or clear a document. If Claude tries another shortcut, it is told why and tries
+another way.
+
+The launcher restarts the brain by itself when the code changed (after `git pull`) or when you pick
+another model, so you never test against an old brain.
+
 With `-Private notepad`, a minimized Notepad is restored behind your current window (it is not
 brought to the front), since a minimized window can't be seen or clicked.
 
