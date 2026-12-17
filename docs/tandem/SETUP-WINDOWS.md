@@ -51,9 +51,16 @@ text): this Windows client has never been run on a real PC before, so you are it
 |---|---|---|
 | 1 | `scripts\windows\tandem.ps1 -Provider fake:demo` then type `hi` | Brain starts, client connects, a scripted plan prints. No Claude used. |
 | 2 | `scripts\windows\tandem.ps1` then `open notepad and type hello` | Dry-run: Claude plans, lines print, nothing is clicked. |
-| 3 | Open Notepad yourself. `scripts\windows\tandem.ps1 -Mode background -Private notepad` then `type hello world` | Text appears in Notepad, your mouse doesn't move. |
+| 3 | Open Notepad yourself. `scripts\windows\tandem.ps1 -Mode background -Private notepad` then `write hello world in the notepad document` | Text appears in Notepad, your mouse doesn't move, even if another window covers Notepad. |
 | 4 | `-Mode background` with `open a new tab in Edge and search for weather` | Works across an app with UI Automation. |
 | 5 | `-Mode guide` with `where is the save button?` | It points, never clicks. |
+
+A task that starts with a bare command word, like `type hello` or `scroll down`, is an
+**instant command**: it runs without asking Claude. Describe the goal in words (`write hello in
+the document`) to have Claude plan it.
+
+Each run prints the commands it ran (`c_000000000001 ok=true  [click 412 230]`) and, when the
+brain refused or stopped a task, a `brain error ...` line that says why.
 
 Press **Esc twice** at any time to stop a task. Use `-Model sonnet` or `-Model haiku` to pick a
 Claude model (haiku is faster and uses less of your plan; default is Claude Code's default).

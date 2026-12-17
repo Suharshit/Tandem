@@ -8,6 +8,7 @@ answers per STUB_CLAUDE_MODE: "ok" (streams two command lines), "error"
 (no partial deltas, only the full assistant message). It writes the argv,
 the environment keys and the message it got to STUB_CLAUDE_LOG.
 """
+
 import json
 import os
 import sys
@@ -43,9 +44,16 @@ if mode == "assistant":
     out({"type": "assistant", "message": {"content": [{"type": "text", "text": text}]}})
 elif mode == "ok":
     for chunk in ("press ctrl", "+t\n", 'type "hello"\n'):
-        out({"type": "stream_event", "event": {"type": "content_block_delta", "delta": {"type": "text_delta", "text": chunk}}})
+        out(
+            {
+                "type": "stream_event",
+                "event": {"type": "content_block_delta", "delta": {"type": "text_delta", "text": chunk}},
+            }
+        )
     out({"type": "assistant", "message": {"content": [{"type": "text", "text": text}]}})
 if mode == "error":
     out({"type": "result", "subtype": "success", "is_error": True, "result": "Not logged in · Please run /login"})
 else:
-    out({"type": "result", "subtype": "success", "is_error": False, "usage": {"input_tokens": 1200, "output_tokens": 9}})
+    out(
+        {"type": "result", "subtype": "success", "is_error": False, "usage": {"input_tokens": 1200, "output_tokens": 9}}
+    )

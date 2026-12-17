@@ -75,11 +75,18 @@ def test_user_message_puts_images_first():
 
 
 def test_child_env_drops_api_keys():
-    env = {"PATH": "/usr/bin", "HOME": "/h", "ANTHROPIC_API_KEY": "sk-ant-x", "ANTHROPIC_BASE_URL": "u",
+    home = "USERPROFILE" if claude_code.IS_WINDOWS else "HOME"  # the profile folder variable kept on each OS
+    env = {"PATH": "/usr/bin", home: "/h", "ANTHROPIC_API_KEY": "sk-ant-x", "ANTHROPIC_BASE_URL": "u",
            "OPENAI_API_KEY": "k", "AWS_SECRET_ACCESS_KEY": "s", "CLAUDE_CODE_USE_BEDROCK": "1"}  # fmt: skip
     out = claude_code.child_env(env)
-    assert "PATH" in out and "HOME" in out
-    for k in ("ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL", "OPENAI_API_KEY", "AWS_SECRET_ACCESS_KEY", "CLAUDE_CODE_USE_BEDROCK"):
+    assert "PATH" in out and home in out
+    for k in (
+        "ANTHROPIC_API_KEY",
+        "ANTHROPIC_BASE_URL",
+        "OPENAI_API_KEY",
+        "AWS_SECRET_ACCESS_KEY",
+        "CLAUDE_CODE_USE_BEDROCK",
+    ):
         assert k not in out
 
 

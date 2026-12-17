@@ -82,6 +82,8 @@ pub struct Client<T: Transport> {
     pub said: Vec<String>,
     pub labels: Vec<String>,
     pub results: Vec<CommandResult>,
+    /// Each command line the brain sent, by cmd_id, for the run's printout.
+    pub planned: Vec<(String, String)>,
 }
 
 impl<T: Transport> Client<T> {
@@ -110,6 +112,7 @@ impl<T: Transport> Client<T> {
             said: Vec::new(),
             labels: Vec::new(),
             results: Vec::new(),
+            planned: Vec::new(),
         }
     }
 
@@ -316,6 +319,8 @@ impl<T: Transport> Client<T> {
             BrainEvent::Say(s) => self.said.push(s.text.clone()),
             BrainEvent::Error(e) => self.log.push(format!("brain error {}: {}", e.code, e.message)),
             BrainEvent::Commands(c) => {
+                self.planned
+                    .extend(c.cmds.iter().map(|w| (w.cmd_id.clone(), w.line.clone())));
                 self.queue.extend(c.cmds.iter().cloned());
                 self.run_queue()?;
             }

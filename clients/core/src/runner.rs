@@ -203,12 +203,27 @@ pub fn run_with_output(
     // for error paths; this one reports what was released).
     let released = c.release_input();
     for r in &c.results {
+        let line = c
+            .planned
+            .iter()
+            .find(|(id, _)| *id == r.cmd_id)
+            .map_or("", |(_, line)| line.as_str());
         output(format!(
-            "{} ok={} {}",
+            "{} ok={} {}{}",
             r.cmd_id,
             r.ok,
-            r.error.as_deref().unwrap_or_default()
+            r.error.as_deref().unwrap_or_default(),
+            if line.is_empty() {
+                String::new()
+            } else {
+                format!("  [{line}]")
+            }
         ));
+    }
+    // Why the brain refused or stopped a task (for example a scripted model
+    // outside dry-run, or an instant command that could not run).
+    for l in c.log.iter().filter(|l| l.starts_with("brain error")) {
+        output(l.clone());
     }
     for s in &c.said {
         output(format!("say: {s}"));

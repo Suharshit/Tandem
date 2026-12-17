@@ -34,9 +34,21 @@ if (-not (Test-Path $Py) -or -not (Test-Path $Client)) {
 }
 if (-not $Provider) { $Provider = "claude-code:$Model" }
 
-# Is a brain already answering? (--fake: no hooks, no capture; exits 0 when the brain answers)
-& $Client --fake *> $null
-if ($LASTEXITCODE -ne 0) {
+# Is a brain already answering? (--fake: no hooks, no capture; exits 0 when the
+# brain answers.) Windows PowerShell turns a native program's stderr into an
+# error record, which "Stop" would make fatal, so the probe runs with Continue.
+function Test-Brain {
+  $saved = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  try {
+    & $Client --fake 2>&1 | Out-Null
+    return ($LASTEXITCODE -eq 0)
+  } finally {
+    $ErrorActionPreference = $saved
+  }
+}
+
+if (-not (Test-Brain)) {
   Write-Host "Starting the Tandem brain ($Provider)..."
   $runs = Join-Path $Root "runs"
   Start-Process -FilePath $Py -ArgumentList @("-I", "-m", "freefall", "serve", "--provider", $Provider, "--decider", "local", "--runs-dir", $runs) `
@@ -44,12 +56,15 @@ if ($LASTEXITCODE -ne 0) {
   $ok = $false
   for ($i = 0; $i -lt 60; $i++) {
     Start-Sleep -Seconds 1
-    & $Client --fake *> $null
-    if ($LASTEXITCODE -eq 0) { $ok = $true; break }
+    if (Test-Brain) { $ok = $true; break }
   }
   if (-not $ok) { Write-Host "The brain did not answer within a minute. Open its window on the taskbar to see why." -ForegroundColor Red; exit 1 }
+} else {
+  Write-Host "A brain is already running on 127.0.0.1:8765; it keeps the model it was started with. Close its window to switch models." -ForegroundColor Yellow
 }
 
+# A task that fails prints its reason on stderr; that must not end the launcher.
+$ErrorActionPreference = "Continue"
 Write-Host "Tandem is ready ($Mode, $Provider). Esc twice stops a task. Empty line or Ctrl+C quits." -ForegroundColor Green
 while ($true) {
   $task = Read-Host "What should Tandem do?"
