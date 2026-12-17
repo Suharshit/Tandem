@@ -138,6 +138,18 @@ pub fn paint_order(windows: &[(isize, WindowInfo)], binding: TargetBinding) -> V
         .collect()
 }
 
+/// The target's top-level window under global point (x, y), topmost first,
+/// from `paint_order` (bottom first). Other apps' windows are not in the list,
+/// so a window covering the target does not hide it: Background mode posts to
+/// the target's own window, which needs no visibility.
+pub fn target_window_at(order: &[(isize, [f64; 4])], x: f64, y: f64) -> Option<isize> {
+    order
+        .iter()
+        .rev()
+        .find(|(_, [l, t, w, h])| x >= *l && y >= *t && x < l + w && y < t + h)
+        .map(|(h, _)| *h)
+}
+
 /// The first non-null window of `candidates` (focus, caret, active), else
 /// `fallback` (the target's topmost window). Background keys go there.
 pub fn first_window(candidates: &[isize], fallback: isize) -> isize {
@@ -178,6 +190,17 @@ pub fn find_target(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn target_window_at_picks_the_targets_topmost_window_under_the_point() {
+        // Bottom first, as paint_order returns them: 10 under 20.
+        let order = vec![(10, [0.0, 0.0, 800.0, 600.0]), (20, [100.0, 100.0, 200.0, 200.0])];
+        assert_eq!(target_window_at(&order, 150.0, 150.0), Some(20));
+        assert_eq!(target_window_at(&order, 50.0, 50.0), Some(10));
+        assert_eq!(target_window_at(&order, 800.0, 10.0), None); // right edge is outside
+        assert_eq!(target_window_at(&order, -1.0, 10.0), None);
+        assert_eq!(target_window_at(&[], 1.0, 1.0), None);
+    }
+
     use super::*;
 
     fn raw(hwnd: isize, pid: u32, bounds: [i32; 4]) -> RawWindow {
