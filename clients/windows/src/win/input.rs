@@ -21,9 +21,9 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CWP_SKIPDISABLED, CWP_SKIPINVISIBLE, CWP_SKIPTRANSPARENT, ChildWindowFromPointEx, GUITHREADINFO, GetCursorPos,
-    GetForegroundWindow, GetGUIThreadInfo, GetSystemMetrics, GetWindowThreadProcessId, PostMessageW,
-    SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SMTO_ABORTIFHUNG, SMTO_BLOCK,
-    SendMessageTimeoutW, WindowFromPoint,
+    GetForegroundWindow, GetGUIThreadInfo, GetSystemMetrics, GetWindowThreadProcessId, IsWindow, IsWindowVisible,
+    PostMessageW, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SMTO_ABORTIFHUNG,
+    SMTO_BLOCK, SendMessageTimeoutW, WindowFromPoint,
 };
 
 use super::{monitor, probe};
@@ -36,6 +36,9 @@ use crate::winlist;
 #[derive(Default)]
 pub struct WinInput {
     held: Held,
+    /// Background mode: the text box the last left click landed on, so the
+    /// keys that follow go there (see `key_window`).
+    clicked: Option<isize>,
 }
 
 fn err(what: &'static str) -> impl Fn(windows::core::Error) -> String {
@@ -66,8 +69,11 @@ fn focus_window(target: TargetBinding) -> Result<HWND, String> {
             cbSize: size_of::<GUITHREADINFO>() as u32,
             ..Default::default()
         };
+        // A hidden one is skipped: in a tabbed app (Windows 11 Notepad) the
+        // thread's focus can still be the text box of a tab not on screen.
         let candidates = if GetGUIThreadInfo(thread, &mut gui).is_ok() {
-            [gui.hwndFocus, gui.hwndCaret, gui.hwndActive].map(|h| h.0 as isize)
+            [gui.hwndFocus, gui.hwndCaret, gui.hwndActive]
+                .map(|h| if IsWindowVisible(h).as_bool() { h.0 as isize } else { 0 })
         } else {
             [0; 3]
         };
@@ -158,7 +164,26 @@ fn select(h: HWND, sel: background::Selection) -> Result<(), String> {
     post(h, EM_SCROLLCARET, 0, 0)
 }
 
-fn background(events: &[PlannedEvent], target: TargetBinding) -> Result<&'static str, String> {
+/// Where background keys go: the text box the last left click landed on,
+/// while it is still a visible window of the target (a click in a text box
+/// puts the caret there, whatever the thread reports as focused); otherwise
+/// the target's focused window (`focus_window`).
+fn key_window(target: TargetBinding, clicked: Option<isize>) -> Result<HWND, String> {
+    if let Some(h) = clicked.map(probe::hwnd) {
+        // SAFETY: plain queries; a stale handle answers false.
+        let alive = unsafe { IsWindow(Some(h)).as_bool() && IsWindowVisible(h).as_bool() };
+        if alive && owned_by(h, target) && background::is_text_box_class(&probe::class_name(h)) {
+            return Ok(h);
+        }
+    }
+    focus_window(target)
+}
+
+fn background(
+    events: &[PlannedEvent],
+    target: TargetBinding,
+    clicked: &mut Option<isize>,
+) -> Result<&'static str, String> {
     let msgs = background::messages(events)?;
     let mut focus: Option<HWND> = None;
     for m in msgs {
@@ -175,6 +200,10 @@ fn background(events: &[PlannedEvent], target: TargetBinding) -> Result<&'static
                     let _ = ScreenToClient(h, &mut client);
                 }
                 post(h, msg, wparam, background::point_lparam(client.x, client.y))?;
+                if msg == background::WM_LBUTTONDOWN {
+                    *clicked = Some(h.0 as isize);
+                    focus = None; // keys after this click go where it landed
+                }
             }
             Msg::Wheel { msg, x, y, delta } => {
                 let screen = POINT {
@@ -192,7 +221,7 @@ fn background(events: &[PlannedEvent], target: TargetBinding) -> Result<&'static
             Msg::Key { msg, vk } => {
                 let h = match focus {
                     Some(h) => h,
-                    None => *focus.insert(focus_window(target)?),
+                    None => *focus.insert(key_window(target, *clicked)?),
                 };
                 // SAFETY: a pure mapping call.
                 let scan = unsafe { MapVirtualKeyW(vk as u32, MAPVK_VK_TO_VSC) };
@@ -202,7 +231,7 @@ fn background(events: &[PlannedEvent], target: TargetBinding) -> Result<&'static
             Msg::Char { unit } => {
                 let h = match focus {
                     Some(h) => h,
-                    None => *focus.insert(focus_window(target)?),
+                    None => *focus.insert(key_window(target, *clicked)?),
                 };
                 post(h, background::WM_CHAR, unit as usize, 1)?;
             }
@@ -210,7 +239,7 @@ fn background(events: &[PlannedEvent], target: TargetBinding) -> Result<&'static
             Msg::Select(sel) => {
                 let h = match focus {
                     Some(h) => h,
-                    None => *focus.insert(focus_window(target)?),
+                    None => *focus.insert(key_window(target, *clicked)?),
                 };
                 select(h, sel)?;
             }
@@ -358,7 +387,7 @@ impl Input for WinInput {
         target: Option<TargetBinding>,
     ) -> Result<&'static str, String> {
         match mode {
-            Mode::Background => background(events, target.ok_or("no_target_app")?),
+            Mode::Background => background(events, target.ok_or("no_target_app")?, &mut self.clicked),
             Mode::Drive => self.drive(events, target),
             Mode::DryRun | Mode::Guide => Err("bad_command: nothing is posted in this mode".into()),
         }
