@@ -223,6 +223,16 @@ fn background(
                     Some(h) => h,
                     None => *focus.insert(key_window(target, *clicked)?),
                 };
+                if (vk == keys::VK_RETURN || vk == keys::VK_TAB) && background::is_text_box_class(&probe::class_name(h))
+                {
+                    // A posted Return or Tab key is not turned into a character
+                    // by every text box (Windows 11 Notepad drops it): send the
+                    // character itself, once, on the key down.
+                    if msg == background::WM_KEYDOWN {
+                        post(h, background::WM_CHAR, vk as usize, 1)?;
+                    }
+                    continue;
+                }
                 // SAFETY: a pure mapping call.
                 let scan = unsafe { MapVirtualKeyW(vk as u32, MAPVK_VK_TO_VSC) };
                 let extended = keys::EXTENDED_VKS.contains(&vk);
