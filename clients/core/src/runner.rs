@@ -290,17 +290,41 @@ fn wait_for_task<T: Transport>(
     Err(TASK_TIMEOUT.into())
 }
 
-/// One confirmation at the terminal the client runs in. Anything but y or
-/// yes, or no terminal input, declines.
+/// One confirmation at the terminal the client runs in: y or yes approves,
+/// n or no declines. An empty line asks again (up to 3 times in all): on
+/// Windows a click inside the console starts a text selection, and the next
+/// key only ends it, so a "y" typed right after that click never arrives.
+/// No terminal input, or anything else, declines.
 fn ask_at_terminal(summary: &str) -> bool {
     let mut err = std::io::stderr();
-    let _ = write!(err, "\n[confirm] {summary}. Run it? [y/N] ");
-    let _ = err.flush();
-    let mut answer = String::new();
-    if std::io::stdin().lock().read_line(&mut answer).is_err() {
-        return false;
+    // \x07: the terminal's bell, so a prompt behind another window is noticed.
+    let _ = write!(err, "\x07\n[confirm] {summary}. Run it? Type y or n, then Enter [y/N] ");
+    for _ in 0..3 {
+        let _ = err.flush();
+        let mut answer = String::new();
+        match std::io::stdin().lock().read_line(&mut answer) {
+            Ok(0) | Err(_) => return false, // stdin closed
+            Ok(_) => {}
+        }
+        match answer_of(&answer) {
+            Some(yes) => return yes,
+            None => {
+                let _ = write!(
+                    err,
+                    "Nothing was typed (a click inside this window can swallow the next key). Type y or n, then Enter: "
+                );
+            }
+        }
     }
-    is_yes(&answer)
+    false
+}
+
+/// Some(true) for y/yes, None for an empty line (ask again), else Some(false).
+fn answer_of(answer: &str) -> Option<bool> {
+    match answer.trim().to_ascii_lowercase().as_str() {
+        "" => None,
+        a => Some(is_yes(a)),
+    }
 }
 
 fn is_yes(answer: &str) -> bool {
@@ -310,6 +334,15 @@ fn is_yes(answer: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_empty_answer_asks_again() {
+        assert_eq!(answer_of("\r\n"), None);
+        assert_eq!(answer_of("  "), None);
+        assert_eq!(answer_of("y\r\n"), Some(true));
+        assert_eq!(answer_of("n"), Some(false));
+        assert_eq!(answer_of("maybe"), Some(false));
+    }
 
     #[test]
     fn only_y_or_yes_confirms() {
