@@ -155,7 +155,8 @@ WINDOWS_BACKGROUND_HINT = (
     "focus #N and press #N on a text field are refused too, since they would bring the app to the front. "
     'To write in a text area: click inside it, then type "text"; or type #N "text". '
     "To add after existing text: click in the text, press ctrl+end, then type. "
-    "To delete: press ctrl+a then press backspace for everything, or click and press backspace or del."
+    "To delete: press ctrl+a then press backspace for everything, or click and press backspace or del. "
+    "Write done only once the new screenshot shows the change; if it does not, try again another way."
 )
 
 GRID_NOTE = "coordinates are on a 0-1000 grid over the attached screenshot: 0 0 is top-left, 1000 1000 bottom-right"
