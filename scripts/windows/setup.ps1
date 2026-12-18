@@ -69,9 +69,22 @@ if ($missing) {
 
 # Build the brain
 Write-Host "`n== Building the brain (.venv) ==" -ForegroundColor Cyan
+# A running brain locks its packages' files, and an install over them leaves
+# them half-replaced (for example "cannot import name 'Image' from 'PIL'").
+# Stop the brains started from this folder first (matched by their runs folder).
+$runs = Join-Path (Get-Location) "runs"
+Get-CimInstance Win32_Process -Filter "Name = 'python.exe'" -ErrorAction SilentlyContinue |
+  Where-Object { $_.CommandLine -and $_.CommandLine.Contains("-m freefall serve") -and $_.CommandLine.Contains($runs) } |
+  ForEach-Object { Write-Host "stopping the running Tandem brain (pid $($_.ProcessId))"; Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 uv venv .venv --python 3.13
 uv pip install --python .venv\Scripts\python.exe -e .
-& .venv\Scripts\python.exe -m freefall --help | Out-Null
+# Import what the brain loads at start, so a broken install shows here, not as a launcher that waits.
+& .venv\Scripts\python.exe -I -c "import freefall.server, PIL.Image"
+if ($LASTEXITCODE -ne 0) {
+  Write-Host "The brain's packages are broken. Repair them with:" -ForegroundColor Red
+  Write-Host "  uv pip install --python .venv\Scripts\python.exe --reinstall -e ."
+  exit 1
+}
 Write-Host "ok: brain installed"
 
 # Build the client. Long paths break the MSVC linker (LNK1104), so build into a short folder.
