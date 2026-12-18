@@ -90,14 +90,30 @@ if (Test-Brain) {
 if (-not (Test-Brain)) {
   Write-Host "Starting the Tandem brain ($Provider)..."
   New-Item -ItemType Directory -Force -Path $runs | Out-Null
-  Start-Process -FilePath $Py -ArgumentList @("-I", "-m", "freefall", "serve", "--provider", $Provider, "--decider", "local", "--runs-dir", $runs) `
-    -WorkingDirectory $env:USERPROFILE -WindowStyle Minimized
+  $brain = Start-Process -FilePath $Py -ArgumentList @("-I", "-m", "freefall", "serve", "--provider", $Provider, "--decider", "local", "--runs-dir", $runs) `
+    -WorkingDirectory $env:USERPROFILE -WindowStyle Minimized -PassThru
+  # One minute in all (each probe can itself take a few seconds while
+  # nothing listens), and stop early when the brain has already quit.
+  $deadline = (Get-Date).AddSeconds(60)
   $ok = $false
-  for ($i = 0; $i -lt 60; $i++) {
+  while ((Get-Date) -lt $deadline) {
     Start-Sleep -Seconds 1
+    if ($brain.HasExited) { break }
     if (Test-Brain) { $ok = $true; break }
   }
-  if (-not $ok) { Write-Host "The brain did not answer within a minute. Open its window on the taskbar to see why." -ForegroundColor Red; exit 1 }
+  if (-not $ok) {
+    $cmd = "& `"$Py`" -I -m freefall serve --provider `"$Provider`" --decider local --runs-dir `"$runs`""
+    if ($brain.HasExited) {
+      Write-Host "The brain quit as it started (exit code $($brain.ExitCode))." -ForegroundColor Red
+    } else {
+      Write-Host "The brain did not answer within a minute." -ForegroundColor Red
+      # The venv's python.exe starts the real interpreter as a child: stop both.
+      @(Get-OurBrains) | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    }
+    Write-Host "To see why, run it in this window:" -ForegroundColor Red
+    Write-Host "  $cmd"
+    exit 1
+  }
   Set-Content -Path $stampFile -Value $stamp -Encoding ASCII
 }
 
