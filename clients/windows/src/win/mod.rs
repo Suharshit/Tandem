@@ -13,7 +13,7 @@ use freefall_client_core::privacy::TargetBinding;
 use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 use windows::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext};
 use windows::Win32::UI::Shell::ShellExecuteW;
-use windows::Win32::UI::WindowsAndMessaging::{SW_SHOWNOACTIVATE, SW_SHOWNORMAL, ShowWindow};
+use windows::Win32::UI::WindowsAndMessaging::{SW_SHOWNOACTIVATE, ShowWindow};
 use windows::core::PCWSTR;
 
 use crate::winlist;
@@ -78,7 +78,9 @@ fn launch(name: &str, error: String) -> Result<TargetBinding, String> {
             PCWSTR(wide.as_ptr()),
             PCWSTR::null(),
             PCWSTR::null(),
-            SW_SHOWNORMAL,
+            // Not activated where the app honours it, so the terminal keeps
+            // the keyboard for a confirmation prompt.
+            SW_SHOWNOACTIVATE,
         )
     };
     if started.0 as usize <= 32 {
