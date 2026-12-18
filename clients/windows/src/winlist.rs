@@ -188,6 +188,31 @@ pub fn find_target(
         .ok_or_else(|| format!("no visible window of an app named {name:?}; start it first"))
 }
 
+/// `--private NAME` when the app has no window at all: the program to start
+/// for it (`notepad` -> `notepad.exe`, found the way Run (Win+R) finds it).
+/// Only a bare program name: a path, a URL, a drive or anything with
+/// arguments is not started, so NAME can never open a document or a folder.
+pub fn launch_name(name: &str) -> Option<String> {
+    let name = name.trim();
+    let bare = !name.is_empty()
+        && name.len() <= 64
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+        && !name.starts_with('.');
+    if !bare {
+        return None;
+    }
+    let lower = name.to_ascii_lowercase();
+    if lower.ends_with(".exe") {
+        Some(name.to_string())
+    } else if lower.contains('.') {
+        None // notepad.txt, foo.bat: not a program name
+    } else {
+        Some(format!("{name}.exe"))
+    }
+}
+
 /// `--private NAME` when every window of the app is minimized: the topmost
 /// minimized (iconic, not cloaked) window whose executable matches, so the
 /// caller can restore it without activating it. None when there is none.
@@ -390,6 +415,26 @@ mod tests {
         };
         assert_eq!(find_target(&list, "notepad", &image).unwrap(), a);
         assert!(find_target(&list, "word", &image).is_err());
+    }
+
+    #[test]
+    fn launch_name_is_only_a_bare_program_name() {
+        assert_eq!(launch_name("notepad").as_deref(), Some("notepad.exe"));
+        assert_eq!(launch_name(" Notepad.EXE ").as_deref(), Some("Notepad.EXE"));
+        assert_eq!(launch_name("mspaint").as_deref(), Some("mspaint.exe"));
+        for bad in [
+            "",
+            r"C:\Windows\notepad.exe",
+            "..\\x",
+            "notes.txt",
+            "run.bat",
+            "https://example.com",
+            "notepad secret.txt",
+            ".exe",
+            "a&b",
+        ] {
+            assert_eq!(launch_name(bad), None, "{bad:?}");
+        }
     }
 
     #[test]

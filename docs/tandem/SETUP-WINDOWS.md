@@ -51,7 +51,7 @@ text): this Windows client has never been run on a real PC before, so you are it
 |---|---|---|
 | 1 | `scripts\windows\tandem.ps1 -Provider fake:demo` then type `hi` | Brain starts, client connects, a scripted plan prints. No Claude used. |
 | 2 | `scripts\windows\tandem.ps1` then `open notepad and type hello` | Dry-run: Claude plans, lines print, nothing is clicked. |
-| 3 | Open Notepad yourself. `scripts\windows\tandem.ps1 -Mode background -Private notepad` then `write hello world in the notepad document` | Text appears in Notepad, your mouse doesn't move, even if another window covers Notepad. |
+| 3 | `scripts\windows\tandem.ps1 -Mode background -Private notepad` then `write hello world in the notepad document` | Text appears in Notepad, your mouse doesn't move, even if another window covers Notepad. |
 | 4 | `-Mode background` with `open a new tab in Edge and search for weather` | Works across an app with UI Automation. |
 | 5 | `-Mode guide` with `where is the save button?` | It points, never clicks. |
 
@@ -76,8 +76,10 @@ another way.
 The launcher restarts the brain by itself when the code changed (after `git pull`) or when you pick
 another model, so you never test against an old brain.
 
-With `-Private notepad`, a minimized Notepad is restored behind your current window (it is not
-brought to the front), since a minimized window can't be seen or clicked.
+With `-Private notepad`, Tandem starts Notepad if it isn't open, and restores a minimized Notepad
+behind your current window (it is not brought to the front), since a minimized window can't be
+seen or clicked. Only a bare program name is started this way (`notepad`, `mspaint`), never a path
+or a file.
 
 Press **Esc twice** at any time to stop a task. Use `-Model sonnet` or `-Model haiku` to pick a
 Claude model (haiku is faster and uses less of your plan; default is Claude Code's default).
